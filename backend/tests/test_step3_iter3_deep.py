@@ -194,20 +194,21 @@ def test_ai_commentary_with_viewer_and_cadence():
         return balls, comm, gaps
     balls, comm, gaps = asyncio.run(run())
     print("balls", len(balls), "commentary events", len(comm), "max gap", max(gaps) if gaps else None)
-    srcs = [c[0]["source"] for c in comm.values()]
+    srcs = [c[-1]["source"] for c in comm.values()]  # final line per ball (template may be upgraded to AI)
     print("sources", {s: srcs.count(s) for s in set(srcs)})
-    assert all(len(v) == 1 for v in comm.values()), "duplicate commentary event"
+    assert all([x["source"] for x in v] in (["template"], ["ai"], ["template", "ai"]) for v in comm.values()), \
+        "commentary events must be: template, optionally upgraded once to AI"
     assert max(gaps[1:] or [0]) < 3.6, gaps
     bad = []
     for seq, c in comm.items():
-        if c[0]["source"] == "ai" and seq in balls:
+        if c[-1]["source"] == "ai" and seq in balls:
             b = balls[seq]
-            nums = set(re.findall(r"\d+", c[0]["text"]))
+            nums = set(re.findall(r"\d+", c[-1]["text"]))
             if not nums <= {str(b["runs_bat"]), str(b["runs"])}:
-                bad.append((seq, c[0]["text"], b["runs_bat"]))
+                bad.append((seq, c[-1]["text"], b["runs_bat"]))
     assert not bad, bad
     later = requests.get(f"{API}/matches/demo/balls", params={"since": min(balls) - 1, "limit": len(balls)}, timeout=15).json()["balls"]
-    assert all(b["commentary"] for b in later[:-12]), [b["seq"] for b in later if not b["commentary"]]
+    assert all(b["commentary"] for b in later[:-1]), [b["seq"] for b in later if not b["commentary"]]  # template within ~1 s
     assert srcs.count("ai") >= len(balls) * 0.4, "too few AI lines with a viewer connected"
 
 

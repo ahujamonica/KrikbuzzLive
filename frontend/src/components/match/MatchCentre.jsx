@@ -10,6 +10,8 @@ import { PredictPanel } from "./PredictPanel";
 import { Leaderboard } from "./Leaderboard";
 import { ChatPanel } from "./ChatPanel";
 import { AskPanel } from "./AskPanel";
+import { ReconnectTester } from "./ReconnectTester";
+import { ballNotation, outcomeText } from "./ballText";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PLAY } from "@/constants/testIds";
 
@@ -38,6 +40,7 @@ const MatchTabs = ({ matchId, balls, latest, chat, setChat, tick }) => (
 const STATUS = {
   live: ["Live", "bg-red-500 kb-pulse"], loading: ["Connecting", "bg-slate-500"],
   reconnecting: ["Reconnecting", "bg-amber-400 kb-pulse"], error: ["Offline", "bg-slate-600"],
+  offline: ["Offline (test)", "bg-slate-500"],
 };
 
 const ConnectionStatus = ({ status, paused, seq }) => {
@@ -61,25 +64,40 @@ const ErrorState = ({ error, retry }) => (
   </div>
 );
 
+const Announcer = ({ ball }) => (
+  <p className="sr-only" aria-live="polite" aria-atomic="true">
+    {`Over ${ballNotation(ball)}: ${outcomeText(ball)}. Score ${ball.score.runs} for ${ball.score.wickets}.`}
+  </p>
+);
+
+const LoadingState = () => (
+  <div data-testid={MATCH.loading} role="status" className="px-5 lg:px-8 pb-8 grid gap-4 lg:grid-cols-2">
+    <span className="sr-only">Loading live match…</span>
+    <div className="kb-skeleton h-56 rounded-2xl" aria-hidden="true" />
+    <div className="kb-skeleton h-56 rounded-2xl hidden lg:block" aria-hidden="true" />
+    <p className="flex items-center gap-2 text-sm text-slate-400" aria-hidden="true"><Loader2 className="h-4 w-4 animate-spin text-[#FF8F1C]" /> Loading live match…</p>
+  </div>
+);
+
 export const MatchCentre = ({ matchId = "demo" }) => {
   const { user } = useAuth();
-  const { match, setMatch, balls, status, error, retry, chat, setChat, leaderboardTick } = useMatchFeed(matchId);
+  const { match, setMatch, balls, status, error, retry, chat, setChat, leaderboardTick, reconnectTest, testReconnect } = useMatchFeed(matchId);
   const latest = balls[balls.length - 1];
-  if (error) return <div className="px-5"><ErrorState error={error} retry={retry} /></div>;
-  if (!match || !latest) return (
-    <div data-testid={MATCH.loading} role="status" className="px-5 py-10 flex items-center justify-center gap-2 text-sm text-slate-400">
-      <Loader2 className="h-5 w-5 animate-spin text-[#FF8F1C]" aria-hidden="true" /> Loading live match…
-    </div>
-  );
+  if (error) return <div className="px-5 lg:px-8 pb-8"><ErrorState error={error} retry={retry} /></div>;
+  if (!match || !latest) return <LoadingState />;
   return (
-    <div data-testid={MATCH.centre} className="px-5 pb-6 flex flex-col gap-5 kb-rise">
-      <div className="flex items-center justify-between">
-        <h2 data-testid={MATCH.title} className="font-display text-2xl font-extrabold uppercase leading-none">{match.title}</h2>
-        <ConnectionStatus status={status} paused={match.paused} seq={latest.seq} />
+    <div data-testid={MATCH.centre} className="px-5 lg:px-8 pb-8 grid gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start kb-rise">
+      <div className="flex flex-col gap-5 lg:sticky lg:top-20">
+        <div className="flex items-center justify-between gap-3">
+          <h2 data-testid={MATCH.title} className="font-display text-2xl font-extrabold uppercase leading-none">{match.title}</h2>
+          <ConnectionStatus status={status} paused={match.paused} seq={latest.seq} />
+        </div>
+        <Scoreboard match={match} ball={latest} />
+        <Announcer ball={latest} />
+        <ThisOver balls={balls} latest={latest} />
+        <ReconnectTester state={reconnectTest} onTest={testReconnect} disabled={status !== "live" && status !== "offline"} />
+        {user.role === "admin" && <AdminSimControls match={match} onMatch={setMatch} />}
       </div>
-      <Scoreboard match={match} ball={latest} />
-      <ThisOver balls={balls} latest={latest} />
-      {user.role === "admin" && <AdminSimControls match={match} onMatch={setMatch} />}
       <MatchTabs matchId={matchId} balls={balls} latest={latest} chat={chat} setChat={setChat} tick={leaderboardTick} />
     </div>
   );

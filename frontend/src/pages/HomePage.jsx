@@ -24,7 +24,7 @@ export default function HomePage() {
   );
   return (
     <Shell right={logoutBtn}>
-      <section className="px-6 pt-6 pb-5 flex items-center gap-4 kb-rise">
+      <section aria-label="Your account" className="px-5 lg:px-8 pt-5 pb-4 flex items-center gap-4 kb-rise">
         <div aria-hidden="true" className="h-14 w-14 rounded-2xl bg-[#1A2232] border border-[#FF8F1C]/40 grid place-items-center font-display text-2xl font-extrabold text-[#FF8F1C]">
           {user.name.charAt(0).toUpperCase()}
         </div>
