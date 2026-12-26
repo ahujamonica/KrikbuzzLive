@@ -70,10 +70,14 @@ async def replay(ws: WebSocket, match_id: str, last: int) -> int:
             return last
 
 
-async def pump(ws: WebSocket, match_id: str, q: asyncio.Queue, last: int) -> None:
+async def pump(ws: WebSocket, match_id: str, q: asyncio.Queue, last: int, extras: bool) -> None:
     last = await replay(ws, match_id, last)
     while True:
         msg = await q.get()
+        if msg is not OVERFLOW and msg.get("type") != "ball":
+            if extras:
+                await ws.send_json(msg)  # chat / commentary / leaderboard events: live-only, opt-in
+            continue
         if msg is OVERFLOW or msg["seq"] > last + 1:
             last = await replay(ws, match_id, last)
             continue
@@ -90,7 +94,8 @@ async def listen(ws: WebSocket) -> None:
             await ws.send_json({"type": "pong"})
 
 
-async def ws_endpoint(ws: WebSocket, matchId: str = Query(...), since: int | None = Query(None, ge=0)):
+async def ws_endpoint(ws: WebSocket, matchId: str = Query(...), since: int | None = Query(None, ge=0),
+                      events: str = Query("balls", pattern="^(balls|all)$")):
     await ws.accept()
     if not await db.matches.find_one({"_id": matchId}, {"_id": 1}):
         await ws.close(code=4404, reason="Match not found")
@@ -100,7 +105,7 @@ async def ws_endpoint(ws: WebSocket, matchId: str = Query(...), since: int | Non
         if since is None:
             latest = await db.balls.find_one({"match_id": matchId}, {"seq": 1}, sort=[("seq", -1)])
             since = latest["seq"] if latest else 0
-        tasks = [asyncio.create_task(pump(ws, matchId, q, since)), asyncio.create_task(listen(ws))]
+        tasks = [asyncio.create_task(pump(ws, matchId, q, since, events == "all")), asyncio.create_task(listen(ws))]
         done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         for t in pending:
             t.cancel()

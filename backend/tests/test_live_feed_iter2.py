@@ -1,7 +1,6 @@
 # Iteration 2 regression: demo match feed, score integrity, simulator cadence, simulate admin, public WS.
 import asyncio
 import json
-import os
 import time
 import uuid
 from datetime import datetime

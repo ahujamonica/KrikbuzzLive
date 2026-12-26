@@ -6,6 +6,34 @@ import { Scoreboard } from "./Scoreboard";
 import { ThisOver } from "./ThisOver";
 import { BallFeed } from "./BallFeed";
 import { AdminSimControls } from "./AdminSimControls";
+import { PredictPanel } from "./PredictPanel";
+import { Leaderboard } from "./Leaderboard";
+import { ChatPanel } from "./ChatPanel";
+import { AskPanel } from "./AskPanel";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PLAY } from "@/constants/testIds";
+
+const TABS = [["feed", "Live", PLAY.tabFeed], ["predict", "Predict", PLAY.tabPredict], ["chat", "Chat", PLAY.tabChat],
+  ["ask", "Ask", PLAY.tabAsk], ["leaders", "Leaders", PLAY.tabLeaders]];
+
+const MatchTabs = ({ matchId, balls, latest, chat, setChat, tick }) => (
+  <Tabs defaultValue="feed" data-testid={PLAY.tabs}>
+    <TabsList className="grid grid-cols-5 w-full h-10 bg-[#0B0E14] border border-[#1F2B3E] rounded-xl p-1">
+      {TABS.map(([v, label, id]) => (
+        <TabsTrigger key={v} value={v} data-testid={id}
+          className="rounded-lg text-[11px] font-bold uppercase tracking-wider text-slate-400 data-[state=active]:bg-[#FF8F1C] data-[state=active]:text-black">{label}</TabsTrigger>
+      ))}
+    </TabsList>
+    <TabsContent value="feed" className="mt-4"><BallFeed balls={balls} /></TabsContent>
+    <TabsContent value="predict" className="mt-4 flex flex-col gap-4">
+      <PredictPanel matchId={matchId} latest={latest} onScored={tick} />
+      <Leaderboard matchId={matchId} tick={tick} />
+    </TabsContent>
+    <TabsContent value="chat" className="mt-4"><ChatPanel matchId={matchId} messages={chat} setMessages={setChat} /></TabsContent>
+    <TabsContent value="ask" className="mt-4"><AskPanel matchId={matchId} /></TabsContent>
+    <TabsContent value="leaders" className="mt-4"><Leaderboard matchId={matchId} tick={tick} /></TabsContent>
+  </Tabs>
+);
 
 const STATUS = {
   live: ["Live", "bg-red-500 kb-pulse"], loading: ["Connecting", "bg-slate-500"],
@@ -35,7 +63,7 @@ const ErrorState = ({ error, retry }) => (
 
 export const MatchCentre = ({ matchId = "demo" }) => {
   const { user } = useAuth();
-  const { match, setMatch, balls, status, error, retry } = useMatchFeed(matchId);
+  const { match, setMatch, balls, status, error, retry, chat, setChat, leaderboardTick } = useMatchFeed(matchId);
   const latest = balls[balls.length - 1];
   if (error) return <div className="px-5"><ErrorState error={error} retry={retry} /></div>;
   if (!match || !latest) return (
@@ -52,7 +80,7 @@ export const MatchCentre = ({ matchId = "demo" }) => {
       <Scoreboard match={match} ball={latest} />
       <ThisOver balls={balls} latest={latest} />
       {user.role === "admin" && <AdminSimControls match={match} onMatch={setMatch} />}
-      <BallFeed balls={balls} />
+      <MatchTabs matchId={matchId} balls={balls} latest={latest} chat={chat} setChat={setChat} tick={leaderboardTick} />
     </div>
   );
 };

@@ -1,7 +1,5 @@
-import asyncio
 import logging
 import os
-from contextlib import suppress
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -10,7 +8,11 @@ from starlette.middleware.cors import CORSMiddleware
 from db import client, db
 import admin
 import auth
+import ask
+import chat
+import llm
 import matches
+import predictions
 from simulator import ensure_demo_match, simulator
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
@@ -21,7 +23,18 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("email", ASCENDING)], name="email_unique", unique=True),
         IndexModel([("created_at", DESCENDING)], name="created_at_desc"),
     ],
-    "balls": [IndexModel([("match_id", ASCENDING), ("seq", ASCENDING)], name="match_seq_unique", unique=True)],
+    "balls": [
+        IndexModel([("match_id", ASCENDING), ("seq", ASCENDING)], name="match_seq_unique", unique=True),
+        IndexModel([("match_id", ASCENDING), ("game", ASCENDING), ("innings", ASCENDING), ("over", ASCENDING)], name="match_over"),
+        IndexModel([("match_id", ASCENDING), ("commentary", ASCENDING)], name="match_commentary"),
+    ],
+    "predictions": [
+        IndexModel([("match_id", ASCENDING), ("user_id", ASCENDING), ("game", ASCENDING), ("innings", ASCENDING),
+                    ("over", ASCENDING)], name="one_per_user_over", unique=True),
+        IndexModel([("match_id", ASCENDING), ("status", ASCENDING)], name="match_status"),
+    ],
+    "chat": [IndexModel([("match_id", ASCENDING), ("ts", DESCENDING)], name="match_ts")],
+    "login_failures": [IndexModel([("expires_at", ASCENDING)], name="expires_ttl", expireAfterSeconds=0)],
 }
 
 
@@ -53,6 +66,9 @@ async def health():
 api_router.include_router(auth.router)
 api_router.include_router(admin.router)
 api_router.include_router(matches.router)
+api_router.include_router(predictions.router)
+api_router.include_router(chat.router)
+api_router.include_router(ask.router)
 app.include_router(api_router)
 app.add_api_websocket_route("/ws", matches.ws_endpoint)
 app.add_api_websocket_route("/api/ws", matches.ws_endpoint)  # same hub, reachable via the /api ingress rule
@@ -78,4 +94,5 @@ async def startup():
 @app.on_event("shutdown")
 async def shutdown():
     await simulator.stop()
+    await llm.aclose()
     client.close()

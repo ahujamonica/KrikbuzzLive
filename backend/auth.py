@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import bcrypt
 import jwt
 from bson import ObjectId
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pymongo.errors import DuplicateKeyError
 from db import db
@@ -12,6 +12,8 @@ from models import AuthOut, LoginIn, SignupIn, UserDoc, UserOut
 JWT_SECRET = os.environ["JWT_SECRET"]
 JWT_EXPIRE_DAYS = int(os.environ["JWT_EXPIRE_DAYS"])
 JWT_ALG = "HS256"
+MAX_FAILED_LOGINS = 5  # per email + IP within the window; successful logins are never limited
+FAILED_LOGIN_WINDOW = timedelta(minutes=15)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 bearer = HTTPBearer(auto_error=False)
@@ -76,11 +78,38 @@ async def signup(body: SignupIn):
     return auth_response(user)
 
 
+def client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for")
+    return forwarded.split(",")[0].strip() if forwarded else (request.client.host if request.client else "unknown")
+
+
+async def _record_failure(key: str, now: datetime) -> None:
+    doc = await db.login_failures.find_one({"_id": key})
+    if doc and doc["window_start"].replace(tzinfo=timezone.utc) + FAILED_LOGIN_WINDOW > now:
+        await db.login_failures.update_one({"_id": key}, {"$inc": {"count": 1}})
+    else:
+        await db.login_failures.update_one(
+            {"_id": key}, {"$set": {"count": 1, "window_start": now, "expires_at": now + FAILED_LOGIN_WINDOW}}, upsert=True)
+
+
 @router.post("/login", response_model=AuthOut)
-async def login(body: LoginIn):
-    doc = await db.users.find_one({"email": body.email.lower()})
+async def login(body: LoginIn, request: Request):
+    email, now = body.email.lower(), datetime.now(timezone.utc)
+    key = f"{email}|{client_ip(request)}"
+    fails = await db.login_failures.find_one({"_id": key})
+    if fails and fails["count"] >= MAX_FAILED_LOGINS:
+        reset_at = fails["window_start"].replace(tzinfo=timezone.utc) + FAILED_LOGIN_WINDOW
+        if reset_at > now:
+            wait = int((reset_at - now).total_seconds()) + 1
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
+                                f"Too many failed logins. Try again in {wait // 60 + 1} minutes.",
+                                headers={"Retry-After": str(wait)})
+    doc = await db.users.find_one({"email": email})
     if not doc or not verify_password(body.password, doc["password_hash"]):
+        await _record_failure(key, now)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")
+    if fails:
+        await db.login_failures.update_one({"_id": key}, {"$set": {"count": 0}})
     return auth_response(UserDoc.from_mongo(doc))
 
 

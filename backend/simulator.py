@@ -5,6 +5,8 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
+import commentary
+import predictions
 from cricket import TEAMS, new_game, next_delivery
 from db import db
 from hub import hub
@@ -39,6 +41,8 @@ class Simulator:
         self.rng = random.Random()
         self.lock = asyncio.Lock()
         self.task: asyncio.Task | None = None
+        self.commentary_task: asyncio.Task | None = None
+        self.leader = False
 
     async def acquire_lease(self) -> bool:
         now = datetime.now(timezone.utc)
@@ -48,8 +52,10 @@ class Simulator:
                 {"$set": {"owner": self.owner, "expires_at": now + timedelta(seconds=LEASE_SECONDS)}},
                 upsert=True, return_document=ReturnDocument.AFTER)
         except DuplicateKeyError:
+            self.leader = False
             return False
-        return doc["owner"] == self.owner
+        self.leader = doc["owner"] == self.owner
+        return self.leader
 
     async def release_lease(self) -> None:
         await db.locks.update_one({"_id": f"sim:{self.match_id}", "owner": self.owner},
@@ -62,13 +68,18 @@ class Simulator:
                 state = last["state"] if last else new_game(1)
                 ball, nxt = next_delivery(state, self.rng)
                 doc = {"type": "ball", "seq": (last["seq"] + 1) if last else 1, "match_id": self.match_id,
-                       **ball, "ts": datetime.now(timezone.utc).isoformat(), "state": nxt}
+                       **ball, "ts": datetime.now(timezone.utc).isoformat(), "state": nxt,
+                       "commentary": None, "commentary_source": None}
+                if hub.count(self.match_id) == 0:  # nobody watching: no AI spend, template line right away
+                    doc.update(commentary=commentary.template_line(doc), commentary_source="template")
                 try:
                     await db.balls.insert_one(doc)
                 except DuplicateKeyError:
                     continue
                 out = public_ball(doc)
                 hub.publish(self.match_id, out)
+                if await predictions.settle_open(self.match_id):
+                    hub.publish(self.match_id, {"type": "leaderboard"})
                 return out
             raise RuntimeError("could not allocate seq")
 
@@ -77,6 +88,11 @@ class Simulator:
         return bool(m and m.get("paused"))
 
     async def run(self) -> None:
+        try:
+            async with self.lock:
+                await predictions.settle_open(self.match_id)  # catch up on overs finished before a restart
+        except Exception:
+            logger.exception("startup prediction settlement failed")
         loop = asyncio.get_running_loop()
         next_at = loop.time()
         while True:
@@ -93,12 +109,14 @@ class Simulator:
     def start(self) -> None:
         if not self.task:
             self.task = asyncio.create_task(self.run())
+            self.commentary_task = asyncio.create_task(commentary.worker(self.match_id, lambda: self.leader))
 
     async def stop(self) -> None:
-        if self.task:
-            self.task.cancel()
-            await asyncio.gather(self.task, return_exceptions=True)
-            self.task = None
+        for task in (self.task, self.commentary_task):
+            if task:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+        self.task = self.commentary_task = None
         await self.release_lease()
 
 

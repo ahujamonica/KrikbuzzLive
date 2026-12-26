@@ -1,4 +1,4 @@
-import { Crown, LogOut, Sparkles, Trophy, MessageCircle } from "lucide-react";
+import { Crown, LogOut, Trophy } from "lucide-react";
 import { MatchCentre } from "@/components/match/MatchCentre";
 import { Shell } from "@/components/Shell";
 import { useAuth } from "@/context/AuthContext";
@@ -13,12 +13,6 @@ const RoleBadge = ({ role }) => role === "admin" ? (
     <Trophy className="h-3 w-3" aria-hidden="true" /><span data-testid={HOME.fanBadge}>Fan</span>
   </span>
 );
-
-const TEASERS = [
-  { icon: Trophy, label: "Over predictions" },
-  { icon: MessageCircle, label: "Fan chat" },
-  { icon: Sparkles, label: "Ask the match" },
-];
 
 export default function HomePage() {
   const { user, logout } = useAuth();
@@ -41,15 +35,6 @@ export default function HomePage() {
         </div>
       </section>
       <MatchCentre matchId="demo" />
-      <p className="px-6 font-mono text-[10px] uppercase tracking-wider text-slate-500">Coming next</p>
-      <ul className="grid grid-cols-3 gap-3 p-5 pt-3">
-        {TEASERS.map(({ icon: Icon, label }, i) => (
-          <li key={label} className="rounded-xl bg-[#1A2232] border border-[#1F2B3E] p-4 kb-rise" style={{ animationDelay: `${200 + i * 60}ms` }}>
-            <Icon className="h-5 w-5 text-[#FF8F1C]" aria-hidden="true" />
-            <p className="mt-2 text-sm font-medium">{label}</p>
-          </li>
-        ))}
-      </ul>
     </Shell>
   );
 }

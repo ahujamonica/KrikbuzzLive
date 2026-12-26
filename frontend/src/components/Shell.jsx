@@ -29,7 +29,7 @@ export const Shell = ({ children, right }) => (
       <div className="flex-1 flex flex-col">{children}</div>
       <footer className="px-5 py-3 border-t border-[#1F2B3E] bg-[#0B0E14]/80 flex items-center justify-between">
         <HealthBadge />
-        <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500">Step 2 · Live feed</span>
+        <span className="font-mono text-[10px] uppercase tracking-wider text-slate-500">Step 3 · Play & AI</span>
       </footer>
     </main>
   </div>

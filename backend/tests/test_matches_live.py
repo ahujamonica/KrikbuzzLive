@@ -26,7 +26,7 @@ def fan_token():
 
 
 async def collect(path, since, seconds=None, count=None):
-    q = f"?matchId=demo" + (f"&since={since}" if since is not None else "")
+    q = "?matchId=demo" + (f"&since={since}" if since is not None else "")
     out = []
     async with websockets.connect(f"{WS}{path}{q}") as ws:
         end = time.time() + (seconds or 30)
@@ -100,7 +100,7 @@ def test_ws_reconnect_gets_missed_balls_without_gaps_or_duplicates():
 
 def test_ws_many_clients_receive_same_ball_quickly():
     async def run():
-        conns = await asyncio.gather(*(websockets.connect(f"{WS}/ws?matchId=demo") for _ in range(30)))
+        conns = await asyncio.gather(*(websockets.connect(f"{WS}/ws?matchId=demo") for _ in range(50)))
         target = latest_seq() + 2
 
         async def wait_for_target(c):
@@ -112,7 +112,7 @@ def test_ws_many_clients_receive_same_ball_quickly():
         finally:
             await asyncio.gather(*(c.close() for c in conns))
     times = asyncio.run(run())
-    assert len(times) == 30 and max(times) - min(times) < 1.0  # every client got the same ball within 1 s
+    assert len(times) == 50 and max(times) - min(times) < 1.0  # every client got the same ball within 1 s
 
 
 def test_ws_unknown_match_closes():

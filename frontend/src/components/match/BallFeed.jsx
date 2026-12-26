@@ -9,6 +9,14 @@ const FeedItem = ({ b }) => (
         <span className="font-mono text-xs text-slate-400 mr-2">{ballNotation(b)}</span>
         {b.bowler} to {b.batter}, <span className={b.wicket ? "text-red-400 font-bold" : "font-medium"}>{outcomeText(b)}</span>
       </p>
+      {b.commentary ? (
+        <p data-testid="ball-commentary" className="text-xs text-slate-400 mt-1 italic">
+          {b.commentary_source === "ai" && <span className="not-italic font-mono text-[9px] text-[#FF8F1C] border border-[#FF8F1C]/40 rounded px-1 mr-1.5">AI</span>}
+          {b.commentary}
+        </p>
+      ) : (
+        <p data-testid="ball-commentary-pending" className="text-xs text-slate-600 mt-1">Commentary on the way…</p>
+      )}
       {b.innings_complete && (
         <p className="text-xs text-[#FF8F1C] mt-1 font-medium">
           {b.result ?? `End of innings: ${b.score.runs}/${b.score.wickets} (${b.score.overs})`}
