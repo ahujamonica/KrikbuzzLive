@@ -5,6 +5,7 @@ from db import db
 from hub import OVERFLOW, hub
 from models import MatchDoc, SimulateIn
 from simulator import PUBLIC_PROJECTION, simulator
+from summaries import summary_out
 
 router = APIRouter(prefix="/matches", tags=["matches"])
 REPLAY_BATCH = 500
@@ -47,6 +48,13 @@ async def list_balls(match_id: str, since: int = Query(0, ge=0), limit: int = Qu
     await get_match(match_id)
     balls = await balls_after(match_id, since, limit + 1)
     return {"balls": balls[:limit], "has_more": len(balls) > limit}
+
+
+@router.get("/{match_id}/summaries")
+async def list_summaries(match_id: str, limit: int = Query(4, ge=1, le=20)):
+    await get_match(match_id)
+    docs = await db.innings_summaries.find({"match_id": match_id, "status": "ready"}).sort("ready_at", -1).to_list(limit)
+    return {"summaries": [summary_out(d) for d in docs]}
 
 
 @router.post("/{match_id}/simulate", dependencies=[Depends(require_admin)])

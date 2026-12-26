@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Loader2, WifiOff } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useMatchFeed } from "@/hooks/useMatchFeed";
@@ -12,13 +13,16 @@ import { ChatPanel } from "./ChatPanel";
 import { AskPanel } from "./AskPanel";
 import { ReconnectTester } from "./ReconnectTester";
 import { ballNotation, outcomeText } from "./ballText";
+import { InningsSummary } from "./InningsSummary";
+import { OfflineBanner, OfflineScorecard, useOnline } from "./OfflineScorecard";
+import { loadScorecard } from "@/lib/scorecardCache";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PLAY } from "@/constants/testIds";
 
 const TABS = [["feed", "Live", PLAY.tabFeed], ["predict", "Predict", PLAY.tabPredict], ["chat", "Chat", PLAY.tabChat],
   ["ask", "Ask", PLAY.tabAsk], ["leaders", "Leaders", PLAY.tabLeaders]];
 
-const MatchTabs = ({ matchId, balls, latest, chat, setChat, tick }) => (
+const MatchTabs = ({ matchId, balls, latest, chat, setChat, tick, summary }) => (
   <Tabs defaultValue="feed" data-testid={PLAY.tabs}>
     <TabsList className="grid grid-cols-5 w-full h-10 bg-[#0B0E14] border border-[#1F2B3E] rounded-xl p-1">
       {TABS.map(([v, label, id]) => (
@@ -26,7 +30,7 @@ const MatchTabs = ({ matchId, balls, latest, chat, setChat, tick }) => (
           className="rounded-lg text-[11px] font-bold uppercase tracking-wider text-slate-400 data-[state=active]:bg-[#FF8F1C] data-[state=active]:text-black">{label}</TabsTrigger>
       ))}
     </TabsList>
-    <TabsContent value="feed" className="mt-4"><BallFeed balls={balls} /></TabsContent>
+    <TabsContent value="feed" className="mt-4"><InningsSummary summary={summary} /><BallFeed balls={balls} /></TabsContent>
     <TabsContent value="predict" className="mt-4 flex flex-col gap-4">
       <PredictPanel matchId={matchId} latest={latest} onScored={tick} />
       <Leaderboard matchId={matchId} tick={tick} />
@@ -81,8 +85,11 @@ const LoadingState = () => (
 
 export const MatchCentre = ({ matchId = "demo" }) => {
   const { user } = useAuth();
-  const { match, setMatch, balls, status, error, retry, chat, setChat, leaderboardTick, reconnectTest, testReconnect } = useMatchFeed(matchId);
+  const { match, setMatch, balls, status, error, retry, chat, setChat, leaderboardTick, reconnectTest, testReconnect, summary } = useMatchFeed(matchId);
+  const online = useOnline();
+  useEffect(() => { if (online && error) retry(); }, [online]); // eslint-disable-line react-hooks/exhaustive-deps
   const latest = balls[balls.length - 1];
+  if (error && loadScorecard(matchId)) return <OfflineScorecard matchId={matchId} />;
   if (error) return <div className="px-5 lg:px-8 pb-8"><ErrorState error={error} retry={retry} /></div>;
   if (!match || !latest) return <LoadingState />;
   return (
@@ -92,13 +99,14 @@ export const MatchCentre = ({ matchId = "demo" }) => {
           <h2 data-testid={MATCH.title} className="font-display text-2xl font-extrabold uppercase leading-none">{match.title}</h2>
           <ConnectionStatus status={status} paused={match.paused} seq={latest.seq} />
         </div>
+        {!online && <OfflineBanner savedAt={loadScorecard(matchId)?.savedAt} />}
         <Scoreboard match={match} ball={latest} />
         <Announcer ball={latest} />
         <ThisOver balls={balls} latest={latest} />
         <ReconnectTester state={reconnectTest} onTest={testReconnect} disabled={status !== "live" && status !== "offline"} />
         {user.role === "admin" && <AdminSimControls match={match} onMatch={setMatch} />}
       </div>
-      <MatchTabs matchId={matchId} balls={balls} latest={latest} chat={chat} setChat={setChat} tick={leaderboardTick} />
+      <MatchTabs matchId={matchId} balls={balls} latest={latest} chat={chat} setChat={setChat} tick={leaderboardTick} summary={summary} />
     </div>
   );
 };

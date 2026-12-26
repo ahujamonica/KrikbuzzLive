@@ -101,3 +101,5 @@ node_modules/
 __pycache__/
 frontend/build/
 *.zip
+
+.screenshots/

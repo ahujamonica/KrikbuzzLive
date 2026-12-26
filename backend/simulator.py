@@ -7,6 +7,7 @@ from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 import commentary
 import predictions
+import summaries
 from cricket import TEAMS, new_game, next_delivery
 from db import db
 from hub import hub
@@ -80,6 +81,9 @@ class Simulator:
                 hub.publish(self.match_id, out)
                 if await predictions.settle_open(self.match_id):
                     hub.publish(self.match_id, {"type": "leaderboard"})
+                if out["innings_complete"]:  # background: never delays the ball
+                    task = asyncio.create_task(summaries.generate(self.match_id, out["game"], out["innings"]))
+                    task.add_done_callback(summaries.log_failure)
                 return out
             raise RuntimeError("could not allocate seq")
 
@@ -93,6 +97,8 @@ class Simulator:
                 await predictions.settle_open(self.match_id)  # catch up on overs finished before a restart
         except Exception:
             logger.exception("startup prediction settlement failed")
+        catch_up = asyncio.create_task(summaries.catch_up(self.match_id))
+        catch_up.add_done_callback(summaries.log_failure)
         loop = asyncio.get_running_loop()
         next_at = loop.time()
         while True:

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/lib/api";
+import { saveScorecard } from "@/lib/scorecardCache";
 
 const WS_BASE = process.env.REACT_APP_BACKEND_URL.replace(/^http/, "ws");
 const KEEP = 60;
@@ -25,6 +26,7 @@ export const useMatchFeed = (matchId) => {
   const [chat, setChat] = useState([]);
   const [leaderboardTick, setLeaderboardTick] = useState(0);
   const [reconnectTest, setReconnectTest] = useState(null); // {phase, secondsLeft, summary}
+  const [summary, setSummary] = useState(null);
   const lastSeq = useRef(0);
   const ballsRef = useRef([]);
   const testRef = useRef(null);
@@ -39,6 +41,7 @@ export const useMatchFeed = (matchId) => {
     if (m.type === "commentary") patchCommentary(m.ball_seq, m.text, m.source);
     else if (m.type === "chat") setChat((prev) => (prev.some((c) => c.id === m.id) ? prev : [...prev.slice(-99), m]));
     else if (m.type === "leaderboard") setLeaderboardTick((n) => n + 1);
+    else if (m.type === "innings_summary") setSummary(m);
   }, [patchCommentary]);
 
   const addBall = useCallback((b) => {
@@ -49,6 +52,7 @@ export const useMatchFeed = (matchId) => {
   }, []);
 
   useEffect(() => { ballsRef.current = balls; }, [balls]);
+  useEffect(() => { if (status === "live") saveScorecard(matchId, match, balls); }, [matchId, match, balls, status]);
 
   useEffect(() => {
     let timer, closed = false, attempt = 0;
@@ -84,6 +88,7 @@ export const useMatchFeed = (matchId) => {
         r.data.balls.forEach(addBall);
         const c = await api.get(`/matches/${matchId}/chat`);
         setChat(c.data.messages);
+        api.get(`/matches/${matchId}/summaries`, { params: { limit: 1 } }).then((s) => setSummary(s.data.summaries[0] ?? null)).catch(() => {});
         if (!closed) connect();
       } catch (e) {
         setError(errorText(e)); setStatus("error");
@@ -134,5 +139,5 @@ export const useMatchFeed = (matchId) => {
   }, []);
 
   const retry = () => setAttemptKey((k) => k + 1);
-  return { match, setMatch, balls, status, error, retry, chat, setChat, leaderboardTick, reconnectTest, testReconnect };
+  return { match, setMatch, balls, status, error, retry, chat, setChat, leaderboardTick, reconnectTest, testReconnect, summary };
 };

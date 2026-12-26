@@ -6,12 +6,16 @@ const AuthContext = createContext(null);
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [offline, setOffline] = useState(false);
 
   useEffect(() => {
     if (!localStorage.getItem(TOKEN_KEY)) return setLoading(false);
     api.get("/auth/me")
       .then((r) => setUser(r.data))
-      .catch(() => localStorage.removeItem(TOKEN_KEY))
+      .catch((e) => {
+        if (e.response) localStorage.removeItem(TOKEN_KEY); // a real rejection, not a network failure
+        else setOffline(true);
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -27,7 +31,7 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, authenticate, logout }}>
+    <AuthContext.Provider value={{ user, loading, offline, authenticate, logout }}>
       {children}
     </AuthContext.Provider>
   );
