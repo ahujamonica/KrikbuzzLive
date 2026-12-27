@@ -47,3 +47,11 @@ Tests: `cd backend && python -m pytest tests -q` (they call the public preview U
 - The free-tier Gemini quota is set by Google. Under load or provider errors (503/429), moderation falls back to the word list only and Ask falls back to rules.
 - Failed-login lockout: 5 failures per email + IP in 15 minutes. While locked, that email gets 429 from that IP, even with the right password.
 - `/ws` on the published domain depends on the platform routing it to the backend; `/api/ws` always works.
+
+## Live app
+https://krikbuzz-auth.emergent.host
+WebSocket: /api/ws (hosting does not route /ws).
+Load test on this link: 50 clients, 0 missed balls.
+
+## How I built it
+I tested the features, found commentary missing on some balls and had it fixed. A code review found a prediction scoring bug, which was fixed with a test.
