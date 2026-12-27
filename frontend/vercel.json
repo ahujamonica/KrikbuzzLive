@@ -1,0 +1,7 @@
+{
+  "rewrites": [
+    { "source": "/ws", "destination": "https://krikbuzz-auth.emergent.host/api/ws" },
+    { "source": "/api/:path*", "destination": "https://krikbuzz-auth.emergent.host/api/:path*" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
